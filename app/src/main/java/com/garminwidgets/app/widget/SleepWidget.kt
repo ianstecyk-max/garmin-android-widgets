@@ -6,11 +6,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.ImageProvider
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -28,6 +28,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.garminwidgets.app.MainActivity
+import com.garminwidgets.app.R
 import com.garminwidgets.app.data.Formatters
 import com.garminwidgets.app.data.GarminSnapshot
 import com.garminwidgets.app.data.SecureStore
@@ -51,9 +52,8 @@ private fun SleepWidgetContent(snapshot: GarminSnapshot?) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetColors.CardBg)
-            .cornerRadius(20.dp)
-            .padding(12.dp)
+            .background(ImageProvider(R.drawable.widget_neon_bg))
+            .padding(14.dp)
             .clickable(actionStartActivity<MainActivity>()),
     ) {
         WidgetHeader(title = "GARMIN SLEEP", snapshot = snapshot)
@@ -90,7 +90,7 @@ private fun SleepWidgetContent(snapshot: GarminSnapshot?) {
                 Text(
                     text = sleep.sleepScore?.let { "$it / 100" } ?: "--",
                     style = TextStyle(
-                        color = WidgetColors.SleepLight,
+                        color = WidgetColors.NeonPink,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -98,7 +98,7 @@ private fun SleepWidgetContent(snapshot: GarminSnapshot?) {
                 Text(
                     text = Formatters.sleepQualityLabel(sleep.sleepScore, sleep.sleepQuality),
                     style = TextStyle(
-                        color = WidgetColors.TextSecondary,
+                        color = WidgetColors.NeonCyan,
                         fontSize = 10.sp,
                     ),
                 )
@@ -130,8 +130,7 @@ private fun StageStat(
 ) {
     Column(
         modifier = modifier
-            .background(WidgetColors.TileBg)
-            .cornerRadius(10.dp)
+            .background(ImageProvider(R.drawable.widget_neon_tile_bg))
             .padding(horizontal = 6.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -68,10 +68,10 @@ import java.util.Date
 import java.util.Locale
 
 private val AppDarkColors = darkColorScheme(
-    primary = Color(0xFF38BDF8),
-    secondary = Color(0xFF818CF8),
-    background = Color(0xFF0B1220),
-    surface = Color(0xFF111C2E),
+    primary = Color(0xFF00E5FF),
+    secondary = Color(0xFFFF2A85),
+    background = Color(0xFF080614),
+    surface = Color(0xFF110D24),
     onBackground = Color(0xFFF8FAFC),
     onSurface = Color(0xFFF8FAFC),
 )
@@ -343,7 +343,7 @@ private fun GarminWidgetsScreen(store: SecureStore) {
 @Composable
 private fun SnapshotPreviewCard(snapshot: GarminSnapshot?) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1726)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0E0920)),
         shape = RoundedCornerShape(20.dp),
     ) {
         Column(
@@ -357,7 +357,7 @@ private fun SnapshotPreviewCard(snapshot: GarminSnapshot?) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("LIVE WIDGET PREVIEW", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
+                Text("LIVE WIDGET PREVIEW", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00E5FF))
                 val stamp = when {
                     snapshot == null -> "Not synced"
                     snapshot.isDemo -> "DEMO MODE"
@@ -365,14 +365,14 @@ private fun SnapshotPreviewCard(snapshot: GarminSnapshot?) {
                         "Synced ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(snapshot.syncedAtEpochMs))}"
                     else -> ""
                 }
-                Text(stamp, fontSize = 11.sp, color = Color(0xFF64748B))
+                Text(stamp, fontSize = 11.sp, color = Color(0xFF8A94B8))
             }
 
             if (snapshot == null || !snapshot.hasAnyMetric) {
                 Text(
                     text = "No metrics yet. Tap \"Demo Data\" below to preview widgets right away, or paste your Garmin Personal API key.",
                     fontSize = 13.sp,
-                    color = Color(0xFF94A3B8),
+                    color = Color(0xFFB8C4E0),
                 )
             } else {
                 Row(
@@ -381,7 +381,7 @@ private fun SnapshotPreviewCard(snapshot: GarminSnapshot?) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text("SLEEP", fontSize = 10.sp, color = Color(0xFF64748B), fontWeight = FontWeight.Bold)
+                        Text("SLEEP", fontSize = 10.sp, color = Color(0xFF8A94B8), fontWeight = FontWeight.Bold)
                         Text(
                             text = Formatters.durationHoursMinutes(snapshot.sleep.totalSleepSeconds),
                             fontSize = 24.sp,
@@ -392,12 +392,12 @@ private fun SnapshotPreviewCard(snapshot: GarminSnapshot?) {
                     snapshot.sleep.sleepScore?.let { score ->
                         Box(
                             modifier = Modifier
-                                .background(Color(0xFF1E3A5F), RoundedCornerShape(10.dp))
+                                .background(Color(0x33FF2A85), RoundedCornerShape(10.dp))
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Text(
                                 text = "Score $score • ${Formatters.sleepQualityLabel(score, snapshot.sleep.sleepQuality)}",
-                                color = Color(0xFF38BDF8),
+                                color = Color(0xFFFF70B8),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                             )
@@ -414,21 +414,21 @@ private fun SnapshotPreviewCard(snapshot: GarminSnapshot?) {
                         value = snapshot.bodyBattery.current?.toString() ?: "--",
                         sub = if (snapshot.bodyBattery.charged != null && snapshot.bodyBattery.drained != null)
                             "+${snapshot.bodyBattery.charged} / -${snapshot.bodyBattery.drained}" else "Energy",
-                        accent = Color(0xFF38BDF8),
+                        accent = Color(0xFF00E5FF),
                         modifier = Modifier.weight(1f),
                     )
                     PreviewTile(
                         label = "STRESS",
                         value = snapshot.stress.displayLevel?.toString() ?: "--",
                         sub = Formatters.stressCategory(snapshot.stress.displayLevel),
-                        accent = Color(0xFF34D399),
+                        accent = Color(0xFF00F5D4),
                         modifier = Modifier.weight(1f),
                     )
                     PreviewTile(
                         label = "HEART",
                         value = snapshot.heartRate.resting?.toString() ?: snapshot.heartRate.current?.toString() ?: "--",
                         sub = snapshot.heartRate.current?.let { "RHR • Now $it" } ?: "RHR bpm",
-                        accent = Color(0xFFFB7185),
+                        accent = Color(0xFFFF2A85),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -447,11 +447,11 @@ private fun PreviewTile(
 ) {
     Column(
         modifier = modifier
-            .background(Color(0xFF172338), RoundedCornerShape(12.dp))
+            .background(Color(0xFF171130), RoundedCornerShape(12.dp))
             .padding(10.dp),
     ) {
-        Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
+        Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A94B8))
         Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = accent)
-        Text(sub, fontSize = 10.sp, color = Color(0xFF94A3B8), maxLines = 1)
+        Text(sub, fontSize = 10.sp, color = Color(0xFFB8C4E0), maxLines = 1)
     }
 }

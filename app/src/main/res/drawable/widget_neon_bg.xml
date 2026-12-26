@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Outer pink-to-cyan neon border gradient -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#FF2A85"
+                android:centerColor="#8B2CF5"
+                android:endColor="#00E5FF" />
+        </shape>
+    </item>
+    <!-- Inner deep glassy dark surface -->
+    <item
+        android:top="2dp"
+        android:bottom="2dp"
+        android:left="2dp"
+        android:right="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="22dp" />
+            <solid android:color="#D9080614" />
+        </shape>
+    </item>
+</layer-list>

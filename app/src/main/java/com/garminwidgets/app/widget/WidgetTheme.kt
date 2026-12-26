@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -27,6 +28,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.garminwidgets.app.MainActivity
+import com.garminwidgets.app.R
 import com.garminwidgets.app.data.GarminSnapshot
 import com.garminwidgets.app.data.SleepMetrics
 import com.garminwidgets.app.sync.SyncScheduler
@@ -35,26 +37,33 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/**
+ * Pink & Blue Neon theme matching dark glassy surfaces with hot-pink (#FF2A85)
+ * and electric-cyan (#00E5FF) accents.
+ */
 object WidgetColors {
-    val CardBg = ColorProvider(Color(0xFF0E1726))
-    val TileBg = ColorProvider(Color(0xFF172338))
     val TextPrimary = ColorProvider(Color(0xFFF8FAFC))
-    val TextSecondary = ColorProvider(Color(0xFF94A3B8))
-    val TextMuted = ColorProvider(Color(0xFF64748B))
+    val TextSecondary = ColorProvider(Color(0xFFB8C4E0))
+    val TextMuted = ColorProvider(Color(0xFF8A94B8))
 
-    val SleepDeep = ColorProvider(Color(0xFF3B82F6))
-    val SleepLight = ColorProvider(Color(0xFF38BDF8))
-    val SleepRem = ColorProvider(Color(0xFFC084FC))
-    val SleepAwake = ColorProvider(Color(0xFFF59E0B))
-    val SleepEmpty = ColorProvider(Color(0xFF26354D))
+    val NeonPink = ColorProvider(Color(0xFFFF2A85))
+    val NeonPinkSoft = ColorProvider(Color(0xFFFF70B8))
+    val NeonCyan = ColorProvider(Color(0xFF00E5FF))
+    val NeonBlue = ColorProvider(Color(0xFF2979FF))
+    val NeonViolet = ColorProvider(Color(0xFFD946EF))
 
-    val BodyBattery = ColorProvider(Color(0xFF38BDF8))
-    val StressRest = ColorProvider(Color(0xFF34D399))
-    val StressLow = ColorProvider(Color(0xFF38BDF8))
-    val StressMed = ColorProvider(Color(0xFFFB923C))
-    val StressHigh = ColorProvider(Color(0xFFF87171))
-    val HeartRate = ColorProvider(Color(0xFFFB7185))
-    val AccentPill = ColorProvider(Color(0xFF1E3A5F))
+    val SleepDeep = NeonBlue
+    val SleepLight = NeonCyan
+    val SleepRem = NeonPink
+    val SleepAwake = NeonViolet
+    val SleepEmpty = ColorProvider(Color(0xFF1F1A38))
+
+    val BodyBattery = NeonCyan
+    val StressRest = ColorProvider(Color(0xFF00F5D4))
+    val StressLow = NeonCyan
+    val StressMed = NeonViolet
+    val StressHigh = NeonPink
+    val HeartRate = NeonPink
 
     fun forStress(level: Int?): ColorProvider = when {
         level == null -> TextSecondary
@@ -97,7 +106,7 @@ fun WidgetHeader(
         Text(
             text = title,
             style = TextStyle(
-                color = WidgetColors.TextSecondary,
+                color = WidgetColors.NeonCyan,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
             ),
@@ -116,16 +125,15 @@ fun WidgetHeader(
         }
         Box(
             modifier = GlanceModifier
-                .background(WidgetColors.TileBg)
-                .cornerRadius(8.dp)
+                .background(ImageProvider(R.drawable.widget_neon_tile_bg))
                 .clickable(actionRunCallback<RefreshWidgetAction>())
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "↻",
                 style = TextStyle(
-                    color = WidgetColors.TextPrimary,
+                    color = WidgetColors.NeonPinkSoft,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -136,7 +144,7 @@ fun WidgetHeader(
 
 /**
  * Renders a 20-segment proportional sleep stage bar (Deep / Light / REM / Awake)
- * using Glance's equal-weight Row segments so it scales cleanly on any launcher grid.
+ * in electric blue, neon cyan, hot pink, and violet.
  */
 @Composable
 fun SleepStageBar(sleep: SleepMetrics) {
