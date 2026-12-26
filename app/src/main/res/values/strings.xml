@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Garmin Widgets</string>
+    <string name="widget_dashboard_label">Garmin Daily Dashboard</string>
+    <string name="widget_dashboard_description">Sleep score &amp; stages, Body Battery, Stress, and Heart Rate at a glance.</string>
+    <string name="widget_sleep_label">Garmin Sleep</string>
+    <string name="widget_sleep_description">Last night\'s sleep duration, score, and Deep / Light / REM / Awake breakdown.</string>
+    <string name="widget_vitals_label">Garmin Vitals</string>
+    <string name="widget_vitals_description">Compact Body Battery, Stress, and Heart Rate widget.</string>
+</resources>
