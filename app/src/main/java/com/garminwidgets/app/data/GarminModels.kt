@@ -11,6 +11,8 @@ data class SleepMetrics(
     val awakeSleepSeconds: Int? = null,
     val sleepScore: Int? = null,
     val sleepQuality: String? = null,
+    val sleepStartTimestampLocal: Long? = null,
+    val sleepEndTimestampLocal: Long? = null,
 ) {
     val hasData: Boolean
         get() = totalSleepSeconds != null || sleepScore != null
@@ -23,6 +25,7 @@ data class BodyBatteryMetrics(
     val drained: Int? = null,
     val highest: Int? = null,
     val lowest: Int? = null,
+    val timeline: List<Int> = emptyList(),
 ) {
     val hasData: Boolean
         get() = current != null || highest != null
@@ -51,9 +54,32 @@ data class HeartRateMetrics(
     val resting: Int? = null,
     val min: Int? = null,
     val max: Int? = null,
+    val timeline: List<Int> = emptyList(),
 ) {
     val hasData: Boolean
         get() = resting != null || current != null
+}
+
+@Serializable
+data class HrvMetrics(
+    val lastNightAvg: Int? = null,
+    val weeklyAvg: Int? = null,
+    val status: String? = null,
+) {
+    val hasData: Boolean
+        get() = lastNightAvg != null || weeklyAvg != null
+}
+
+@Serializable
+data class ActivityMetrics(
+    val steps: Int? = null,
+    val stepGoal: Int? = null,
+    val activeCalories: Int? = null,
+    val totalCalories: Int? = null,
+    val intensityMinutes: Int? = null,
+) {
+    val hasData: Boolean
+        get() = steps != null || activeCalories != null
 }
 
 @Serializable
@@ -65,10 +91,13 @@ data class GarminSnapshot(
     val bodyBattery: BodyBatteryMetrics = BodyBatteryMetrics(),
     val stress: StressMetrics = StressMetrics(),
     val heartRate: HeartRateMetrics = HeartRateMetrics(),
+    val hrv: HrvMetrics = HrvMetrics(),
+    val activity: ActivityMetrics = ActivityMetrics(),
     val lastError: String? = null,
 ) {
     val hasAnyMetric: Boolean
-        get() = sleep.hasData || bodyBattery.hasData || stress.hasData || heartRate.hasData
+        get() = sleep.hasData || bodyBattery.hasData || stress.hasData ||
+            heartRate.hasData || hrv.hasData || activity.hasData
 
     companion object {
         fun demo(date: String, nowMs: Long = System.currentTimeMillis()): GarminSnapshot =
@@ -77,35 +106,53 @@ data class GarminSnapshot(
                 syncedAtEpochMs = nowMs,
                 isDemo = true,
                 sleep = SleepMetrics(
-                    totalSleepSeconds = 7 * 3600 + 42 * 60,
-                    deepSleepSeconds = 1 * 3600 + 34 * 60,
-                    lightSleepSeconds = 4 * 3600 + 18 * 60,
-                    remSleepSeconds = 1 * 3600 + 50 * 60,
-                    awakeSleepSeconds = 19 * 60,
-                    sleepScore = 84,
-                    sleepQuality = "GOOD",
+                    totalSleepSeconds = 8 * 3600 + 23 * 60,
+                    deepSleepSeconds = 1 * 3600 + 31 * 60,
+                    lightSleepSeconds = 4 * 3600 + 53 * 60,
+                    remSleepSeconds = 2 * 3600,
+                    awakeSleepSeconds = 3 * 60,
+                    sleepScore = 99,
+                    sleepQuality = "EXCELLENT",
                 ),
                 bodyBattery = BodyBatteryMetrics(
-                    current = 76,
-                    charged = 58,
-                    drained = 24,
-                    highest = 94,
-                    lowest = 36,
+                    current = 86,
+                    charged = 63,
+                    drained = 15,
+                    highest = 100,
+                    lowest = 38,
+                    timeline = listOf(
+                        42, 48, 56, 65, 74, 83, 91, 97, 100, 98, 95, 92, 89, 86,
+                    ),
                 ),
                 stress = StressMetrics(
-                    current = 26,
-                    average = 29,
-                    max = 72,
-                    restMinutes = 420,
-                    lowMinutes = 195,
-                    mediumMinutes = 68,
-                    highMinutes = 14,
+                    current = 10,
+                    average = 18,
+                    max = 58,
+                    restMinutes = 510,
+                    lowMinutes = 140,
+                    mediumMinutes = 35,
+                    highMinutes = 5,
                 ),
                 heartRate = HeartRateMetrics(
-                    current = 62,
-                    resting = 52,
-                    min = 48,
-                    max = 138,
+                    current = 78,
+                    resting = 58,
+                    min = 51,
+                    max = 132,
+                    timeline = listOf(
+                        55, 53, 52, 54, 58, 64, 72, 88, 114, 96, 74, 68, 72, 78,
+                    ),
+                ),
+                hrv = HrvMetrics(
+                    lastNightAvg = 64,
+                    weeklyAvg = 61,
+                    status = "BALANCED",
+                ),
+                activity = ActivityMetrics(
+                    steps = 7420,
+                    stepGoal = 10000,
+                    activeCalories = 420,
+                    totalCalories = 2140,
+                    intensityMinutes = 42,
                 ),
             )
     }
@@ -118,6 +165,16 @@ object Formatters {
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
         return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+    }
+
+    fun compactNumber(value: Int?): String {
+        if (value == null) return "--"
+        return if (value >= 1000) {
+            val k = value / 1000.0
+            String.format(java.util.Locale.US, "%.1fk", k)
+        } else {
+            value.toString()
+        }
     }
 
     fun stressCategory(level: Int?): String = when {
@@ -139,5 +196,10 @@ object Formatters {
             score >= 60 -> "Fair"
             else -> "Poor"
         }
+    }
+
+    fun hrvStatusLabel(status: String?): String {
+        if (status.isNullOrBlank()) return "ms"
+        return status.lowercase().replace("_", " ").replaceFirstChar { it.uppercase() }
     }
 }

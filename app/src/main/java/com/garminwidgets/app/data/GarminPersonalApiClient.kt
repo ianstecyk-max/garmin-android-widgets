@@ -27,19 +27,22 @@ class GarminPersonalApiClient(
     private val httpClient: OkHttpClient = defaultHttpClient(),
 ) {
 
-    suspend fun fetchLatestSnapshot(date: LocalDate = LocalDate.now()): GarminSnapshot =
+    suspend fun fetchLatestSnapshot(
+        date: LocalDate = LocalDate.now(),
+        persistToStore: Boolean = true,
+    ): GarminSnapshot =
         withContext(Dispatchers.IO) {
             val apiKey = store.getApiKey()
                 ?: throw GarminApiException(message = "No Garmin Personal API key configured.")
 
             val token = obtainBearerToken(apiKey, forceRefresh = false)
             try {
-                fetchMetricsWithToken(token, date)
+                fetchMetricsWithToken(token, date, persistToStore)
             } catch (e: GarminApiException) {
                 if (e.statusCode == 401) {
                     store.clearBearerToken()
                     val freshToken = obtainBearerToken(apiKey, forceRefresh = true)
-                    fetchMetricsWithToken(freshToken, date)
+                    fetchMetricsWithToken(freshToken, date, persistToStore)
                 } else {
                     throw e
                 }
@@ -78,20 +81,24 @@ class GarminPersonalApiClient(
         }
     }
 
-    private fun fetchMetricsWithToken(token: String, date: LocalDate): GarminSnapshot {
+    private fun fetchMetricsWithToken(
+        token: String,
+        date: LocalDate,
+        persistToStore: Boolean,
+    ): GarminSnapshot {
         val isoDate = date.toString()
         val errors = mutableListOf<String>()
 
-        // 1. Daily Summary (gives resting HR, min/max HR, avg stress, Body Battery summary)
+        // 1. Daily Summary (steps, calories, resting HR, avg stress, Body Battery summary)
         val summaryRaw = safeGet(
             token = token,
             path = "/usersummary-service/v2/dailysummaries",
             queryParams = mapOf("startDate" to isoDate, "endDate" to isoDate),
             errors = errors,
         )
-        val (summaryBb, summaryStress, summaryHr) = GarminApiParser.parseDailySummary(summaryRaw)
+        val summary = GarminApiParser.parseDailySummary(summaryRaw)
 
-        // 2. Sleep (try today first; if empty, check yesterday for late-syncing nights)
+        // 2. Sleep (try selected date; if today has no sleep yet, check yesterday)
         val sleepRaw = safeGet(
             token = token,
             path = "/sleep-service/sleep/dailySleep",
@@ -99,7 +106,7 @@ class GarminPersonalApiClient(
             errors = errors,
         )
         var sleep = GarminApiParser.parseSleep(sleepRaw)
-        if (!sleep.hasData) {
+        if (!sleep.hasData && date == LocalDate.now()) {
             val yesterdaySleepRaw = safeGet(
                 token = token,
                 path = "/sleep-service/sleep/dailySleep",
@@ -109,14 +116,14 @@ class GarminPersonalApiClient(
             sleep = GarminApiParser.parseSleep(yesterdaySleepRaw)
         }
 
-        // 3. Body Battery daily report (gives latest current reading + charged/drained)
+        // 3. Body Battery daily report (current reading + charged/drained + curve)
         val bbRaw = safeGet(
             token = token,
             path = "/wellness-service/wellness/bodyBattery/reports/daily",
             queryParams = mapOf("startDate" to isoDate, "endDate" to isoDate),
             errors = errors,
         )
-        val bodyBattery = GarminApiParser.parseBodyBatteryReport(bbRaw, summaryBb)
+        val bodyBattery = GarminApiParser.parseBodyBatteryReport(bbRaw, summary.bodyBattery)
 
         // 4. Daily Stress stats
         val stressRaw = safeGet(
@@ -125,16 +132,25 @@ class GarminPersonalApiClient(
             queryParams = emptyMap(),
             errors = errors,
         )
-        val stress = GarminApiParser.parseDailyStress(stressRaw, summaryStress)
+        val stress = GarminApiParser.parseDailyStress(stressRaw, summary.stress)
 
-        // 5. Daily Heart Rate (gives latest HR reading + resting/min/max)
+        // 5. Daily Heart Rate (current HR + resting/min/max + curve)
         val hrRaw = safeGet(
             token = token,
             path = "/wellness-service/wellness/dailyHeartRate",
             queryParams = mapOf("date" to isoDate),
             errors = errors,
         )
-        val heartRate = GarminApiParser.parseDailyHeartRate(hrRaw, summaryHr)
+        val heartRate = GarminApiParser.parseDailyHeartRate(hrRaw, summary.heartRate)
+
+        // 6. Daily HRV (last night avg + weekly avg + status)
+        val hrvRaw = safeGet(
+            token = token,
+            path = "/hrv-service/hrv/$isoDate",
+            queryParams = emptyMap(),
+            errors = mutableListOf(),
+        )
+        val hrv = GarminApiParser.parseDailyHrv(hrvRaw)
 
         val snapshot = GarminSnapshot(
             date = isoDate,
@@ -144,13 +160,17 @@ class GarminPersonalApiClient(
             bodyBattery = bodyBattery,
             stress = stress,
             heartRate = heartRate,
+            hrv = hrv,
+            activity = summary.activity,
             lastError = if (errors.isNotEmpty() && !sleep.hasData && !bodyBattery.hasData && !stress.hasData && !heartRate.hasData) {
                 errors.first()
             } else {
                 null
             },
         )
-        store.saveSnapshot(snapshot)
+        if (persistToStore) {
+            store.saveSnapshot(snapshot)
+        }
         return snapshot
     }
 

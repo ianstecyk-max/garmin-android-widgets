@@ -1,22 +1,30 @@
 package com.garminwidgets.app.widget
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
@@ -35,7 +43,6 @@ import com.garminwidgets.app.sync.SyncScheduler
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * Pink & Blue Neon theme matching dark glassy surfaces with hot-pink (#FF2A85)
@@ -56,7 +63,6 @@ object WidgetColors {
     val SleepLight = NeonCyan
     val SleepRem = NeonPink
     val SleepAwake = NeonViolet
-    val SleepEmpty = ColorProvider(Color(0xFF1F1A38))
 
     val BodyBattery = NeonCyan
     val StressRest = ColorProvider(Color(0xFF00F5D4))
@@ -64,6 +70,9 @@ object WidgetColors {
     val StressMed = NeonViolet
     val StressHigh = NeonPink
     val HeartRate = NeonPink
+    val Steps = NeonBlue
+    val Hrv = NeonViolet
+    val Calories = NeonPinkSoft
 
     fun forStress(level: Int?): ColorProvider = when {
         level == null -> TextSecondary
@@ -143,48 +152,108 @@ fun WidgetHeader(
 }
 
 /**
- * Renders a 20-segment proportional sleep stage bar (Deep / Light / REM / Awake)
- * in electric blue, neon cyan, hot pink, and violet.
+ * Renders a crisp, pixel-accurate proportional sleep stage bar (Deep / Light / REM / Awake)
+ * as a rounded pill Bitmap so all 4 stages always display accurately (bypassing RemoteViews' 10-child Row limit).
  */
 @Composable
 fun SleepStageBar(sleep: SleepMetrics) {
+    val bitmap = renderSleepStageBitmap(sleep)
+    Image(
+        provider = ImageProvider(bitmap),
+        contentDescription = "Sleep stages bar",
+        contentScale = ContentScale.FillBounds,
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .height(7.dp),
+    )
+}
+
+/**
+ * Renders a glowing pink-to-cyan progress bar for Body Battery (0..100).
+ */
+@Composable
+fun BodyBatteryBar(level: Int?) {
+    val bitmap = renderNeonProgressBitmap(percent = (level ?: 0).coerceIn(0, 100) / 100f)
+    Image(
+        provider = ImageProvider(bitmap),
+        contentDescription = "Body Battery bar",
+        contentScale = ContentScale.FillBounds,
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .height(6.dp),
+    )
+}
+
+private fun renderSleepStageBitmap(sleep: SleepMetrics): Bitmap {
+    val w = 600
+    val h = 16
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val clipPath = Path().apply {
+        addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, Path.Direction.CW)
+    }
+    canvas.clipPath(clipPath)
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val deep = (sleep.deepSleepSeconds ?: 0).coerceAtLeast(0)
     val light = (sleep.lightSleepSeconds ?: 0).coerceAtLeast(0)
     val rem = (sleep.remSleepSeconds ?: 0).coerceAtLeast(0)
     val awake = (sleep.awakeSleepSeconds ?: 0).coerceAtLeast(0)
-    val total = deep + light + rem + awake
+    val total = (deep + light + rem + awake).toFloat()
 
-    val totalSlots = 20
-    val colors: List<ColorProvider> = if (total <= 0) {
-        List(totalSlots) { WidgetColors.SleepEmpty }
-    } else {
-        val deepSlots = ((deep.toFloat() / total) * totalSlots).roundToInt().coerceIn(0, totalSlots)
-        val remSlots = ((rem.toFloat() / total) * totalSlots).roundToInt().coerceIn(0, totalSlots - deepSlots)
-        val awakeSlots = ((awake.toFloat() / total) * totalSlots).roundToInt()
-            .coerceIn(0, totalSlots - deepSlots - remSlots)
-        val lightSlots = (totalSlots - deepSlots - remSlots - awakeSlots).coerceAtLeast(0)
-
-        buildList {
-            repeat(deepSlots) { add(WidgetColors.SleepDeep) }
-            repeat(lightSlots) { add(WidgetColors.SleepLight) }
-            repeat(remSlots) { add(WidgetColors.SleepRem) }
-            repeat(awakeSlots) { add(WidgetColors.SleepAwake) }
-        }
+    if (total <= 0f) {
+        paint.color = 0xFF1F1A38.toInt()
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        return bmp
     }
 
-    Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .cornerRadius(3.dp),
-    ) {
-        colors.forEach { slotColor ->
-            Box(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .height(6.dp)
-                    .background(slotColor),
-            ) {}
+    val segments = listOf(
+        deep to 0xFF2979FF.toInt(),
+        light to 0xFF00E5FF.toInt(),
+        rem to 0xFFFF2A85.toInt(),
+        awake to 0xFFD946EF.toInt(),
+    )
+
+    var x = 0f
+    segments.forEach { (sec, colorInt) ->
+        if (sec > 0) {
+            val segW = (sec / total) * w
+            paint.color = colorInt
+            canvas.drawRect(x, 0f, (x + segW).coerceAtMost(w.toFloat()), h.toFloat(), paint)
+            x += segW
         }
     }
+    return bmp
+}
+
+private fun renderNeonProgressBitmap(percent: Float): Bitmap {
+    val w = 600
+    val h = 14
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val radius = h / 2f
+
+    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF1F1A38.toInt()
+        style = Paint.Style.FILL
+    }
+    canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, bgPaint)
+
+    val fillW = (w * percent.coerceIn(0f, 1f)).coerceAtLeast(if (percent > 0f) h.toFloat() else 0f)
+    if (fillW > 0f) {
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                0f,
+                0f,
+                w.toFloat(),
+                0f,
+                intArrayOf(0xFFFF2A85.toInt(), 0xFF8B2CF5.toInt(), 0xFF00E5FF.toInt()),
+                null,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(RectF(0f, 0f, fillW, h.toFloat()), radius, radius, fillPaint)
+    }
+    return bmp
 }

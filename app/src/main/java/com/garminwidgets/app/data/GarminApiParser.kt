@@ -12,6 +12,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import java.util.Base64
 
+data class DailySummaryParsed(
+    val bodyBattery: BodyBatteryMetrics = BodyBatteryMetrics(),
+    val stress: StressMetrics = StressMetrics(),
+    val heartRate: HeartRateMetrics = HeartRateMetrics(),
+    val activity: ActivityMetrics = ActivityMetrics(),
+)
+
 /**
  * Defensive JSON parsers for the official Garmin Connect Personal API payloads.
  * Pure Kotlin (no Android framework dependencies) so it can be unit-tested on JVM.
@@ -33,8 +40,6 @@ object GarminApiParser {
         if (rawJson.isNullOrBlank()) return SleepMetrics()
         val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() ?: return SleepMetrics()
 
-        // Support single-day /dailySleep (with or without dailySleepDTO wrapper)
-        // as well as /dailySleepSummariesByDate (array or { data: [...] }).
         val node = when {
             root is JsonObject && root["dailySleepDTO"] is JsonObject -> root["dailySleepDTO"] as JsonObject
             root is JsonObject && root["data"] is JsonArray ->
@@ -61,13 +66,14 @@ object GarminApiParser {
             awakeSleepSeconds = node["awakeSleepSeconds"]?.asIntOrNull(),
             sleepScore = score,
             sleepQuality = quality,
+            sleepStartTimestampLocal = node["sleepStartTimestampLocal"]?.asLongOrNull(),
+            sleepEndTimestampLocal = node["sleepEndTimestampLocal"]?.asLongOrNull(),
         )
     }
 
-    fun parseDailySummary(rawJson: String?): Triple<BodyBatteryMetrics, StressMetrics, HeartRateMetrics> {
-        val empty = Triple(BodyBatteryMetrics(), StressMetrics(), HeartRateMetrics())
-        if (rawJson.isNullOrBlank()) return empty
-        val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() ?: return empty
+    fun parseDailySummary(rawJson: String?): DailySummaryParsed {
+        if (rawJson.isNullOrBlank()) return DailySummaryParsed()
+        val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() ?: return DailySummaryParsed()
 
         val node = when {
             root is JsonObject && root["data"] is JsonArray ->
@@ -75,10 +81,8 @@ object GarminApiParser {
             root is JsonArray -> root.lastOrNull() as? JsonObject
             root is JsonObject -> root
             else -> null
-        } ?: return empty
+        } ?: return DailySummaryParsed()
 
-        // v2 dailysummaries nests under bodyBattery / stress / heartRate,
-        // while older shapes use flat top-level keys. Support both seamlessly.
         val bbObj = node["bodyBattery"] as? JsonObject
         val bodyBattery = BodyBatteryMetrics(
             current = bbObj?.get("mostRecentValue")?.asIntOrNull()
@@ -124,7 +128,32 @@ object GarminApiParser {
                 ?: node["maxHeartRate"]?.asIntOrNull())?.takeIf { it > 0 },
         )
 
-        return Triple(bodyBattery, stress, heartRate)
+        val moveObj = node["movement"] as? JsonObject
+        val calObj = node["calories"] as? JsonObject
+        val intObj = node["intensityMinutes"] as? JsonObject
+        val moderate = intObj?.get("moderate")?.asIntOrNull()
+            ?: node["moderateIntensityMinutes"]?.asIntOrNull()
+        val vigorous = intObj?.get("vigorous")?.asIntOrNull()
+            ?: node["vigorousIntensityMinutes"]?.asIntOrNull()
+        val totalIntensity = if (moderate != null || vigorous != null) {
+            (moderate ?: 0) + 2 * (vigorous ?: 0)
+        } else {
+            null
+        }
+
+        val activity = ActivityMetrics(
+            steps = moveObj?.get("totalSteps")?.asIntOrNull()
+                ?: node["totalSteps"]?.asIntOrNull(),
+            stepGoal = moveObj?.get("dailyStepGoal")?.asIntOrNull()
+                ?: node["dailyStepGoal"]?.asIntOrNull(),
+            activeCalories = calObj?.get("activeKilocalories")?.asIntOrNull()
+                ?: node["activeKilocalories"]?.asIntOrNull(),
+            totalCalories = calObj?.get("totalKilocalories")?.asIntOrNull()
+                ?: node["totalKilocalories"]?.asIntOrNull(),
+            intensityMinutes = totalIntensity,
+        )
+
+        return DailySummaryParsed(bodyBattery, stress, heartRate, activity)
     }
 
     fun parseBodyBatteryReport(rawJson: String?, fallback: BodyBatteryMetrics): BodyBatteryMetrics {
@@ -149,6 +178,7 @@ object GarminApiParser {
             drained = node["drained"]?.asIntOrNull() ?: fallback.drained,
             highest = readings.maxOrNull() ?: fallback.highest,
             lowest = readings.minOrNull() ?: fallback.lowest,
+            timeline = downsample(readings, maxPoints = 36),
         )
     }
 
@@ -180,16 +210,37 @@ object GarminApiParser {
         val node = root as? JsonObject ?: return fallback
 
         val hrArray = node["heartRateValues"] as? JsonArray
-        val latestReading = hrArray?.asReversed()?.firstNotNullOfOrNull { entry ->
+        val readings = hrArray?.mapNotNull { entry ->
             (entry as? JsonArray)?.getOrNull(1)?.asIntOrNull()?.takeIf { it > 0 }
-        }
+        }.orEmpty()
 
         return HeartRateMetrics(
-            current = latestReading ?: fallback.current,
+            current = readings.lastOrNull() ?: fallback.current,
             resting = node["restingHeartRate"]?.asIntOrNull()?.takeIf { it > 0 } ?: fallback.resting,
             min = node["minHeartRate"]?.asIntOrNull()?.takeIf { it > 0 } ?: fallback.min,
             max = node["maxHeartRate"]?.asIntOrNull()?.takeIf { it > 0 } ?: fallback.max,
+            timeline = downsample(readings, maxPoints = 48),
         )
+    }
+
+    fun parseDailyHrv(rawJson: String?): HrvMetrics {
+        if (rawJson.isNullOrBlank()) return HrvMetrics()
+        val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() as? JsonObject
+            ?: return HrvMetrics()
+        val summary = (root["hrvSummary"] as? JsonObject) ?: root
+        return HrvMetrics(
+            lastNightAvg = summary["lastNightAvg"]?.asIntOrNull()?.takeIf { it > 0 },
+            weeklyAvg = summary["weeklyAvg"]?.asIntOrNull()?.takeIf { it > 0 },
+            status = summary["status"]?.asStringOrNull(),
+        )
+    }
+
+    private fun downsample(values: List<Int>, maxPoints: Int): List<Int> {
+        if (values.size <= maxPoints) return values
+        val step = (values.size - 1).toDouble() / (maxPoints - 1).toDouble()
+        return List(maxPoints) { idx ->
+            values[(idx * step).toInt().coerceIn(0, values.lastIndex)]
+        }
     }
 
     private fun JsonElement.asIntOrNull(): Int? {
